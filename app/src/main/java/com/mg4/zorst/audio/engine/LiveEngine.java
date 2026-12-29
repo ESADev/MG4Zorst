@@ -57,6 +57,9 @@ final class LiveEngine implements SoundSource {
     private double shiftPedal;
     private double shiftTimer;
     int transmission;
+    // Eco, Normal, Sport in the cabin mix; -1 keeps the standard response.
+    int cabin = -1;
+    private static final double[] KICKDOWN = {.45, .28, .15};
     double aggression = .5, match;
     private double duration = SHIFT_TIME, entryRpm;
     boolean coastEnabled;
@@ -222,8 +225,9 @@ final class LiveEngine implements SoundSource {
                 dClamp = d6 > 0.1d ? clamp((d6 / 3.0d) + 0.15d, 0.0d, 1.0d) : (this.speed * 0.003d) + 0.08d;
             }
         }
-        this.pedal += (clamp(dClamp, 0.0d, 1.0d) - this.pedal) * Math.min(1.0d, d / 0.05d);
-        this.shiftPedal += (this.pedal - this.shiftPedal) * Math.min(1.0d, d / 0.6d);
+        this.pedal += (clamp(dClamp, 0.0d, 1.0d) - this.pedal) * Math.min(1.0d, d / (cabin < 0 ? 0.05d : 0.015d));
+        this.shiftPedal += (this.pedal - this.shiftPedal)
+                * Math.min(1.0d, d / (cabin >= 0 && pedal > shiftPedal ? KICKDOWN[cabin] : 0.6d));
         if (Double.isNaN(this.extPower)) {
             z = this.pedal < 0.03d && this.extAccel < -0.3d && this.speed > 3.0d;
         } else {
@@ -248,7 +252,7 @@ final class LiveEngine implements SoundSource {
                     : transmission == 3 ? .76 : .35 * (1 - aggression);
             if (down) dMax += match * .7 * Math.sin(Math.PI * remaining);
         }
-        this.load += (dMax - this.load) * Math.min(1.0d, d / 0.04d);
+        this.load += (dMax - this.load) * Math.min(1.0d, d / (cabin < 0 ? 0.04d : 0.02d));
         boolean z2 = this.regen && this.lockup && this.rpm > 1300.0d;
         if (z2) {
             this.overrunTime = this.overrun ? this.overrunTime + d : 0.0d;

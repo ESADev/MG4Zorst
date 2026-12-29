@@ -11,6 +11,10 @@ import com.mg4.zorst.telemetry.LaunchControl;
 /** MG4 telemetry/gearbox adapter; the engine package owns all engine and boost audio. */
 public final class ZorstSynthEngine {
     private final EnginePowertrain powertrain = new EnginePowertrain();
+    private final CabinMix cabin = new CabinMix();
+    private final DriveLoad drive = new DriveLoad();
+    private volatile double driveLoad;
+    private static final double[] CABIN_INTERIOR = {.8, .55, .15};
     private final EngineRenderer renderer = new EngineRenderer(this::prepare);
     private int debugBlocks;
     private volatile boolean physicsRunning;
@@ -37,6 +41,9 @@ public final class ZorstSynthEngine {
     public int render(short[] output, int frames) {
         int written = renderer.render(output, frames);
         if (sequence != null) sequence.mix(output, frames);
+        DriveSignal signal = SignalState.getSignal();
+        cabin.apply(output, written, audible != null && audible.cabinMix ? audible.profileIndex : -1,
+                signal, driveLoad, signal.sampleMs == 0 ? 0 : android.os.SystemClock.elapsedRealtime());
         // Gate the complete stereo mix, including starter samples, without stopping the session.
         int target = audible != null && audible.silentProfile ? 0 : MUTE_FRAMES;
         if (profileGain < 0) profileGain = target;
@@ -86,9 +93,10 @@ public final class ZorstSynthEngine {
         boolean neutral = signal.gear == 1 || signal.gear == 3 || signal.gear < 0 && signal.speedKmh < 1.5f;
         int style = config.shiftStyle;
         if (config.followDriveMode) {
-            if (signal.driveMode == 2 || signal.driveMode == 6) style = EngineConfig.SHIFT_STYLE_ECO;
-            else if (signal.driveMode == 3) style = EngineConfig.SHIFT_STYLE_NORMAL;
-            else if (signal.driveMode == 4) style = EngineConfig.SHIFT_STYLE_SPORTS;
+            int mode = EngineConfig.soundMode(signal.driveMode);
+            if (mode == 2 || mode == 6) style = EngineConfig.SHIFT_STYLE_ECO;
+            else if (mode == 3) style = EngineConfig.SHIFT_STYLE_NORMAL;
+            else if (mode == 4) style = EngineConfig.SHIFT_STYLE_SPORTS;
         }
         int sourceMode = style == EngineConfig.SHIFT_STYLE_ECO ? 3
                 : style == EngineConfig.SHIFT_STYLE_SPORTS ? 1
@@ -97,7 +105,9 @@ public final class ZorstSynthEngine {
         powertrain.setGearCount(config.gearMode);
         powertrain.setCoastEnabled(config.overrunStyle > 0);
         powertrain.setTransmission(config.transmission, config.shiftAggression / 100., config.revMatching / 100.);
-        powertrain.tick(dt, now, signal.speedKmh, signal.throttle01, signal.ready, neutral,
+        driveLoad = drive.update(dt, signal);
+        powertrain.setCabin(config.cabinMix ? config.profileIndex : -1);
+        powertrain.tick(dt, now, signal.speedKmh, config.cabinMix ? driveLoad : signal.throttle01, signal.ready, neutral,
                 sourceMode, config.maxRpm, noGearbox);
     }
 
@@ -171,6 +181,9 @@ public final class ZorstSynthEngine {
         state.profile = EngineConfig.engineProfileName(config.engineLayout);
         powertrain.copyTo(state);
         state.maxRpm = config.maxRpm;
+        // The stock interior filter is fixed and dark. CabinMix opens with load instead, so
+        // sportier profiles hand it more of the unfiltered engine.
+        state.interior = config.cabinMix ? CABIN_INTERIOR[config.profileIndex] : 1;
         state.transmission = config.transmission;
         state.aggression = config.shiftAggression / 100.;
         state.gearWhine = EngineConfig.hasGearbox(config.gearMode) && signal.gear != 1 && signal.gear != 3

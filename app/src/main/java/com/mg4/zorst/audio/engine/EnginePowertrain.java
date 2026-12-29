@@ -21,6 +21,9 @@ public final class EnginePowertrain {
 
     public synchronized void setGearCount(int gears) { engine.setGearCount(gears); }
 
+    /** Drive profile whose response to follow in the cabin mix, or -1 for the standard response. */
+    public synchronized void setCabin(int profile) { engine.cabin = profile; }
+
     public synchronized void setCoastEnabled(boolean enabled) {
         engine.coastEnabled = enabled;
         if (!enabled) engine.resetCoast();

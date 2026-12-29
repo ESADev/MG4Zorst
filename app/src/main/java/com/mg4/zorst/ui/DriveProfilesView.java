@@ -21,7 +21,7 @@ final class DriveProfilesView extends TouchPanel {
     private static final int ENGINE = 0, INDUCTION = 1, OVERRUN = 2, VOLUME = 3,
             GEARBOX = 4, TRANSMISSION = 5, SHIFT = 6, DASHBOARD = 7;
     private static final int BACK = 1, CLOSE = 2, LIST = 3, TOGGLE = 4, OPEN = 5, TAB = 6,
-            FIELD = 7, DOWN = 8, UP = 9, PICK = 10;
+            FIELD = 7, DOWN = 8, UP = 9, PICK = 10, CABIN = 11;
     static final String[] NAMES = {"Eco", "Normal", "Sports"};
     private static final String[] FIELDS = {"Engine", "Induction", "Overrun", "Volume",
             "Gearbox", "Transmission", "Shift style", "Dashboard"};
@@ -181,6 +181,11 @@ final class DriveProfilesView extends TouchPanel {
             case CLOSE: host.close(); break;
             case LIST: host.list(); break;
             case TOGGLE: host.enabled(!on()); break;
+            case CABIN:
+                EngineConfig.Snapshot settings = EngineConfig.snapshot();
+                EngineConfig.setCabinMix(!settings.cabinMix);
+                host.changed(settings.profileIndex);
+                break;
             case OPEN: select(value); page = PROFILE; break;
             case TAB: select(value); break;
             case FIELD: field = value; page = CHOOSE; break;
@@ -226,7 +231,12 @@ final class DriveProfilesView extends TouchPanel {
         text(c, on ? "Drive profiles" : "Drive profiles are off", 32, 72, 44, TEXT, Paint.Align.LEFT, false, 800);
         float right = close(c);
         right = headerButton(c, right, "List view", BUTTON, TEXT, LIST, 0);
-        headerButton(c, right, on ? "Profiles on" : "Turn on", on ? BUTTON : 0xff45d5a6, on ? TEXT : DARK, TOGGLE, 0);
+        right = headerButton(c, right, on ? "Profiles on" : "Turn on", on ? BUTTON : 0xff45d5a6, on ? TEXT : DARK, TOGGLE, 0);
+        if (on) {
+            boolean cabin = EngineConfig.snapshot().cabinMix;
+            headerButton(c, right, cabin ? "Cabin mix on" : "Cabin mix off",
+                    cabin ? 0xff45d5a6 : BUTTON, cabin ? DARK : TEXT, CABIN, 0);
+        }
         int active = EngineConfig.snapshot().profileIndex;
         float w = (1856 - 48) / 3f;
         for (int i = 0; i < 3; i++) {

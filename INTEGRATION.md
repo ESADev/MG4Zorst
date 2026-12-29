@@ -8,7 +8,8 @@ button to MG4Dash. No activity launch or service binding is needed.
 ## Setup
 
 1. Install MG4Zorst, open it once, then enable **Sound & startup > Other apps can control sound**.
-   This switch is off by default, independent of Drive Profiles. A remote app
+   On a new install of this fork (0.2.30 or later) it is already on. An existing install keeps
+   its setting, which was off by default. It is independent of Drive Profiles, and a remote app
    cannot enable it.
 2. Declare this permission in the client manifest, outside the application:
 
@@ -139,7 +140,7 @@ Use the permission on the client receiver as shown above, too.
 | running, stopping, test | Boolean each | Player running, shutdown fade in progress, manual test playback. Running does not guarantee audible output. |
 | engine, name | String each | Stable engine ID and display label. |
 | induction, style, overrun, volume | Int each | Effective values as above, not inheritance flags. Style is -1 for NA. |
-| profiles, profile | Boolean, Int | Profiles enabled; -1 disabled, 0 ECO/Snow, 1 Normal/Custom, 2 Sports. |
+| profiles, profile | Boolean, Int | Profiles enabled; -1 disabled, 0 ECO/Snow, 1 Normal, 2 Sports. Custom reports the profile of its own Power setting. |
 
 Show **Stopping** before checking running. If disabled, absent, force-stopped
 or denied, a request may return no event. Time out to **Unavailable**, not
