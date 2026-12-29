@@ -6,9 +6,9 @@ main{max-width:1080px;margin:auto;padding:28px 24px;display:grid;grid-template-c
 h1{font-size:24px;margin:0}header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:16px}
 button{font:inherit;color:inherit;background:#222831;border:0;border-radius:10px;padding:12px 18px;cursor:pointer}
 button:hover{background:#2d3540}button:focus-visible,input:focus-visible{outline:2px solid #64b5ff;outline-offset:2px}
-button[aria-pressed=true]{background:#64b5ff;color:#07121c}#engines{flex-wrap:nowrap;align-items:start}#engines>span{flex:none;padding-top:9px}#engines div{display:flex;flex-wrap:wrap;gap:8px}#engines button{padding:9px 13px}
+button[aria-pressed=true]{background:#64b5ff;color:#07121c}.engines{flex-wrap:nowrap;align-items:start}.engines>span{flex:none;padding-top:9px}.engines div{display:flex;flex-wrap:wrap;gap:8px}.engines button{padding:9px 13px}
 #on{font-weight:600;padding:14px 28px}#on[aria-pressed=true]{background:#45d5a6}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 20px}.row>span{width:92px;color:#a9b3be}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 20px}details{border-top:1px solid #2a313a;padding-top:14px}summary{cursor:pointer;color:#a9b3be;margin-bottom:16px}.engines button small{display:block}.engines [aria-pressed=true] small{color:inherit}.row>span{width:92px;color:#a9b3be}
 .dash{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 24px;border-block:1px solid #2a313a;padding:18px 0}
 .dash b{display:block;font-size:52px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}.dash span{color:#a9b3be}
 [hidden]{display:none!important}canvas{width:100%;height:150px;display:block;margin-bottom:6px}small{color:#a9b3be}
@@ -24,12 +24,15 @@ input[type=range]{width:220px;accent-color:#64b5ff}aside button{width:100%;margi
 <canvas id="graph" width="1500" height="300"></canvas><p style="margin:0 0 22px"><small>Son 12 saniye: <span style="color:#45d5a6">gaz</span>, <span style="color:#64b5ff">motor sesi</span></small></p>
 <div class="row" id="modes"><span>Mod</span><button data-m="2">Eco</button><button data-m="3">Normal</button><button data-m="4">Sport</button><button data-m="7">Custom</button></div>
 <div class="row" id="powers" hidden><span>Güç ayarı</span><button data-p="0">Eco</button><button data-p="1">Normal</button><button data-p="2">Sport</button></div>
-<div class="row" id="engines"><span>Motor</span><div></div></div>
+<div class="row engines" id="main"><span>Motor</span><div></div></div>
 <div class="row" id="tests"><span>Hazır sürüş</span><button data-t="city">Şehir içi</button><button data-t="kick">60'ta gaza bas</button><button data-t="road">Uzun yol, 120</button></div>
 <div class="row"><span>Genel ses</span><input id="gen" type="range" min="0" max="100" value="50" aria-label="Genel ses"><output id="gent"></output><small>Bütün modları birlikte değiştirir</small></div>
 <div class="row"><span id="voln">Mod sesi</span><input id="vol" type="range" min="0" max="60" aria-label="Seçili modun ses düzeyi"><output id="volt"></output><small>Yalnızca bu modu değiştirir</small></div>
 <div class="row"><span>Yol sesi</span><input id="road" type="range" min="0" max="100" value="35" aria-label="Yol ve rüzgâr sesi"><small>Motorun gerçek sürüşte ne kadar duyulacağını kestirmek için</small></div>
+<details><summary>Gelişmiş</summary>
+<div class="row engines" id="all"><span>Tüm motorlar</span><div></div></div>
 <div class="row" id="cabins"><span>Ses türü</span><button data-c="1">Yalıtımlı kabin</button><button data-c="0">Eski ses</button><small>Eski ses: MG4Zorst'un bizden önceki hali</small></div>
+</details>
 </section>
 <aside><div id="pedal" role="slider" tabindex="0" aria-label="Gaz pedalı" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div><div id="pct">0%</div><div id="hint">Basılı tut, yukarı çek<br>veya klavyede ↑</div></div>
 <button id="brake">Fren (↓)</button><button id="acc" aria-pressed="false">Hız sabitleyici</button></aside></main>
@@ -78,8 +81,10 @@ function marks(){document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute
 $('on').onclick=toggle;
 $('modes').onclick=e=>{if(e.target.dataset.m){mode=+e.target.dataset.m;marks()}};
 $('powers').onclick=e=>{if(e.target.dataset.p){custom=+e.target.dataset.p;marks()}};
-fetch('/engines').then(r=>r.text()).then(t=>{t.split('\n').forEach((n,i)=>{const b=document.createElement('button');b.dataset.e=i;b.textContent=n;$('engines').lastElementChild.append(b);if(motor<0&&n.startsWith('Turbo 4'))motor=i});marks()});
-$('engines').onclick=e=>{if(e.target.dataset.e){motor=engine=+e.target.dataset.e;marks()}};
+const best=[['Turbo 4','4 silindir turbo','Sakin, günlük'],['Inline 6','6 silindir','Pürüzsüz, dolgun'],['V8 Cross','V8','Kalın, gürül gürül']];
+fetch('/engines').then(r=>r.text()).then(t=>{const names=t.split('\n'),add=(box,i,n,d)=>{const b=document.createElement('button');b.dataset.e=i;b.textContent=n;if(d){const m=document.createElement('small');m.textContent=d;b.append(m)}
+  b.onclick=()=>{motor=engine=i;marks()};$(box).lastElementChild.append(b)};
+  best.forEach(([n,l,d])=>{const i=names.findIndex(x=>x.startsWith(n));if(i>=0)add('main',i,l,d)});names.forEach((n,i)=>add('all',i,n));if(motor<0)motor=names.findIndex(n=>n.startsWith('Turbo 4'));marks()});
 $('tests').onclick=e=>{const t=e.target.dataset.t;if(!t)return;if(test===t)return stopTest();stopTest();test=t;tt=0;v={city:0,kick:60,road:118}[t];marks();if(!on)toggle()};
 $('vol').oninput=()=>volume=+$('vol').value;
 $('cabins').onclick=e=>{if(e.target.dataset.c){cabin=+e.target.dataset.c;marks()}};
