@@ -1,8 +1,9 @@
-## What's new in 0.2.31 (ESADev fork)
+## What's new in 0.2.32 (ESADev fork)
 
 - Cabin mix: a well insulated 2.0 turbo sound that follows the pedal closely, calms down on lift and recedes on a steady cruise. On for new installs, otherwise under Drive profiles.
 - Sports opens up the tone and kicks down sooner. The car's Custom mode follows its own Power setting.
 - New installs accept the MG4Dash engine sound button without further setup.
+- General volume moves all drive modes together, also from MG4Dash. The volume no longer changes the engine's character.
 - Updates are looked up in this fork, so an upstream release does not replace it.
 
 ## Installation

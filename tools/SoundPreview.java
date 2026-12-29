@@ -42,9 +42,10 @@ public final class SoundPreview {
         float power = number(q, "power");
         SignalState.setSignal(number(q, "pedal"), Math.max(0, -power), number(q, "speed"), true, 4,
                 (int) number(q, "mode"), power);
+        if (q.containsKey("general")) EngineConfig.setGeneralVolume((int) number(q, "general"));
         if (q.containsKey("volume")) EngineConfig.setCarVolume(number(q, "volume") / 20);
         EngineConfig.Snapshot s = EngineConfig.snapshot();
-        SignalState.setMasterVolume(s.carVolume);
+        SignalState.setMasterVolume(s.outputVolume);
         short[] block = new short[2048];
         engine.render(block, 1024);
         byte[] body = new byte[4096];
@@ -53,7 +54,7 @@ public final class SoundPreview {
             body[i * 2 + 1] = (byte) (block[i] >> 8);
         }
         x.getResponseHeaders().set("X-State", Math.round(SignalState.getAudioRpm()) + "," + SignalState.getAudioGear()
-                + "," + s.profileIndex + "," + Math.round(s.carVolume * 20) + "," + SignalState.getAudioBoost());
+                + "," + s.profileIndex + "," + Math.round(s.carVolume * 20) + "," + s.generalVolume);
         send(x, "application/octet-stream", body);
     }
 

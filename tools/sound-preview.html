@@ -24,15 +24,16 @@ input[type=range]{width:220px;accent-color:#64b5ff}aside button{width:100%;margi
 <div class="row" id="modes"><span>Mod</span><button data-m="2">Eco</button><button data-m="3">Normal</button><button data-m="4">Sport</button><button data-m="7">Custom</button></div>
 <div class="row" id="powers" hidden><span>Güç ayarı</span><button data-p="0">Eco</button><button data-p="1">Normal</button><button data-p="2">Sport</button></div>
 <div class="row" id="tests"><span>Hazır sürüş</span><button data-t="city">Şehir içi</button><button data-t="kick">60'ta gaza bas</button><button data-t="road">Uzun yol, 120</button></div>
-<div class="row"><span>Ses düzeyi</span><input id="vol" type="range" min="0" max="60" aria-label="Seçili modun ses düzeyi"><output id="volt"></output></div>
+<div class="row"><span>Genel ses</span><input id="gen" type="range" min="0" max="100" value="50" aria-label="Genel ses"><output id="gent"></output><small>Bütün modları birlikte değiştirir</small></div>
+<div class="row"><span id="voln">Mod sesi</span><input id="vol" type="range" min="0" max="60" aria-label="Seçili modun ses düzeyi"><output id="volt"></output><small>Yalnızca bu modu değiştirir</small></div>
 <div class="row"><span>Yol sesi</span><input id="road" type="range" min="0" max="100" value="35" aria-label="Yol ve rüzgâr sesi"><small>Motorun gerçek sürüşte ne kadar duyulacağını kestirmek için</small></div>
-<div class="row"><span>Karşılaştır</span><button id="cabin" aria-pressed="true">Kabin yalıtımı</button><small>Kapatınca aynı motorun yalıtımsız hali</small></div>
+<div class="row" id="cabins"><span>Ses türü</span><button data-c="1">Yalıtımlı kabin</button><button data-c="0">Eski ses</button><small>Eski ses: MG4Zorst'un bizden önceki hali</small></div>
 </section>
 <aside><div id="pedal" role="slider" tabindex="0" aria-label="Gaz pedalı" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div><div id="pct">0%</div><div id="hint">Basılı tut, yukarı çek<br>veya klavyede ↑</div></div>
 <button id="brake">Fren (↓)</button><button id="acc" aria-pressed="false">Hız sabitleyici</button></aside></main>
 <script>
 const $=i=>document.getElementById(i),R=44100,N=1024;
-let ctx,out,roadGain,roadTone,next=0,on=false,mode=3,custom=1,cabin=1,volume=null,reset=true,shown=-1;
+let ctx,out,roadGain,roadTone,next=0,on=false,mode=3,custom=1,cabin=1,volume=null,general=50,reset=true,shown=-1;
 let v=0,hold=0,pedal=0,keyUp=false,brake=false,acc=0,power=0,test=null,tt=0,hist=[],level=0,gaps=0;
 const tests={city:t=>t<4?.32:t<9?.14:t<12?0:t<15?.4:t<22?.15:t<27?0:null,
  kick:t=>t<3?.15:t<8?.95:t<12?.12:t<15?0:null, road:t=>t<30?'acc':null};
@@ -50,7 +51,7 @@ async function pump(){
   while(on){
     if(next-ctx.currentTime>.08){await new Promise(r=>setTimeout(r,5));continue}
     step(N/R);
-    const q=`/pcm?pedal=${pedal.toFixed(3)}&speed=${v.toFixed(2)}&power=${power.toFixed(3)}&mode=${mode}&custom=${custom}&cabin=${cabin}`+(volume!==null?'&volume='+volume:'')+(reset?'&reset=1':'');
+    const q=`/pcm?pedal=${pedal.toFixed(3)}&speed=${v.toFixed(2)}&power=${power.toFixed(3)}&mode=${mode}&custom=${custom}&cabin=${cabin}`+(volume!==null?'&volume='+volume:'')+'&general='+general+(reset?'&reset=1':'');
     let r;try{r=await fetch(q);if(!r.ok)throw 0}catch(e){toggle();$('on').textContent='Sunucu kapalı';return}
     volume=null;reset=false;
     const s=r.headers.get('X-State').split(','),d=new Int16Array(await r.arrayBuffer()),b=ctx.createBuffer(2,N,R),a=b.getChannelData(0),c=b.getChannelData(1);let e=0;
@@ -60,7 +61,7 @@ async function pump(){
     level=Math.sqrt(e/N);hist.push([pedal,level]);if(hist.length>517)hist.shift();
     roadGain.gain.setTargetAtTime($('road').value/100*.16*Math.pow(v/120,1.4),ctx.currentTime,.1);roadTone.frequency.setTargetAtTime(180+v*4,ctx.currentTime,.1);
     $('rpm').textContent=Math.round(s[0]/10)*10;$('gear').textContent=s[1];
-    if(s[2]!==shown||document.activeElement!==$('vol')){shown=s[2];$('vol').value=s[3]}$('volt').textContent='%'+$('vol').value+' ('+['Eco','Normal','Sport'][s[2]]+')';
+    if(s[2]!==shown||document.activeElement!==$('vol')){shown=s[2];$('vol').value=s[3]}$('volt').textContent='%'+$('vol').value;$('voln').textContent=['Eco','Normal','Sport'][s[2]]+' sesi';
   }
 }
 function toggle(){on=!on;$('on').setAttribute('aria-pressed',on);$('on').textContent=on?'Sesi kapat':'Sesi aç';
@@ -71,13 +72,14 @@ function toggle(){on=!on;$('on').setAttribute('aria-pressed',on);$('on').textCon
   ctx.resume();out.gain.setTargetAtTime(1,ctx.currentTime,.02);next=0;reset=true;pump()}
 function stopTest(){test=null;hold=0;acc=0;marks()}
 function marks(){document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==mode));document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==custom));
-  document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===test));$('powers').hidden=mode!=7}
+  document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===test));document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==cabin));$('powers').hidden=mode!=7}
 $('on').onclick=toggle;
 $('modes').onclick=e=>{if(e.target.dataset.m){mode=+e.target.dataset.m;marks()}};
 $('powers').onclick=e=>{if(e.target.dataset.p){custom=+e.target.dataset.p;marks()}};
 $('tests').onclick=e=>{const t=e.target.dataset.t;if(!t)return;if(test===t)return stopTest();stopTest();test=t;tt=0;v={city:0,kick:60,road:118}[t];marks();if(!on)toggle()};
 $('vol').oninput=()=>volume=+$('vol').value;
-$('cabin').onclick=()=>{cabin=1-cabin;$('cabin').setAttribute('aria-pressed',!!cabin)};
+$('cabins').onclick=e=>{if(e.target.dataset.c){cabin=+e.target.dataset.c;marks()}};
+$('gen').oninput=()=>{general=+$('gen').value;$('gent').textContent='%'+general};$('gen').value=50;$('gen').oninput();
 $('acc').onclick=()=>{test&&stopTest();acc=acc?0:Math.max(30,Math.round(v))};
 const P=$('pedal'),at=e=>{const r=P.getBoundingClientRect();hold=Math.max(.03,Math.min(1,(r.bottom-e.clientY)/r.height))};
 P.onpointerdown=e=>{test&&stopTest();P.setPointerCapture(e.pointerId);at(e);if(!on)toggle()};P.onpointermove=e=>{if(P.hasPointerCapture(e.pointerId))at(e)};P.onpointerup=P.onpointercancel=()=>hold=0;

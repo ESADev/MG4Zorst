@@ -33,7 +33,7 @@ final class MenuView extends TouchPanel {
     private static final int GO = 1, BACK = 2, STEP = 3, PLAYING = 4, PICK = 5, CAM = 6, IDLE = 7, OVERRUN = 8,
             OWN_OVERRUN = 9, RPM = 10, OPTION = 11, TYPE = 12, STYLE = 13, OWN_INDUCTION = 14, PULLEY = 15,
             GEAR_SOUND = 16, OWN_GEAR_SOUND = 17, GEARS = 18, SHIFTS = 19, LAUNCH = 20;
-    private static final int ENGINE_LEVEL = 30, TURBO_LEVEL = 31, BLOWOFF_LEVEL = 32, WHINE_LEVEL = 33,
+    private static final int ENGINE_LEVEL = 30, TURBO_LEVEL = 31, BLOWOFF_LEVEL = 32, WHINE_LEVEL = 33, GENERAL_LEVEL = 29,
             PEAK = 34, GEAR_TUNE = 35;
 
     private static final String[] GROUPS = {"Inline", "V engines", "Flat, rotary and electric"};
@@ -85,7 +85,7 @@ final class MenuView extends TouchPanel {
         boolean moved = now != null && now.profileIndex != s.profileIndex;
         long state = 0;
         for (int n : new int[]{playing ? 1 : 0, testing ? 1 : 0, s.profileIndex, s.engineLayout, s.inductionMode,
-                s.blowoffStyle, s.blowerStyle, s.overrunStyle, Math.round(s.carVolume * 20), s.gearMode,
+                s.blowoffStyle, s.blowerStyle, s.overrunStyle, Math.round(s.carVolume * 20), s.generalVolume, s.gearMode,
                 s.transmission, s.shiftStyle, s.autoStartOn ? 1 : 0, s.autoStartDrive ? 1 : 0,
                 s.stopInPark ? 1 : 0, s.silentProfile ? 1 : 0})
             state = state * 31 + n + 1;
@@ -285,6 +285,7 @@ final class MenuView extends TouchPanel {
                 case ENGINE_LEVEL: EngineConfig.setCarVolume(percent / 20f); host.volume(); break;
                 case TURBO_LEVEL: t.turboVolume = percent * EngineConfig.MAX_TURBO_GAIN / 100; break;
                 case BLOWOFF_LEVEL: t.bovVolume = percent * EngineConfig.MAX_BOV_VOLUME / 100; break;
+                case GENERAL_LEVEL: EngineConfig.setGeneralVolume(percent); host.volume(); break;
                 case WHINE_LEVEL: t.whineVolume = percent; break;
                 case PEAK: peak(1 + Math.round(at * 9)); break;
                 default: EngineConfig.tuneTransmission(now.transmission, action - GEAR_TUNE, percent);
@@ -520,7 +521,9 @@ final class MenuView extends TouchPanel {
         listen(c);
         well(c, 32, 144, 900, 544);
         EngineConfig.InductionSettings t = tuning();
-        level(c, 0, "Engine volume", ENGINE, Math.round(now.carVolume * 20), true, ENGINE_LEVEL);
+        // General moves every drive mode together. The one below belongs to the active mode only.
+        if (profiled()) level(c, -1, "General volume", SOUND, now.generalVolume, true, GENERAL_LEVEL);
+        level(c, 0, profiled() ? DriveProfilesView.NAMES[now.profileIndex] + " volume" : "Engine volume", ENGINE, Math.round(now.carVolume * 20), true, ENGINE_LEVEL);
         if (now.inductionMode == EngineConfig.SUPERCHARGER) {
             level(c, 1, "Supercharger whine", BLOWER, t.whineVolume, true, WHINE_LEVEL);
         } else {
@@ -553,7 +556,7 @@ final class MenuView extends TouchPanel {
     }
 
     private void level(Canvas c, int at, String name, int icon, int percent, boolean active, int action) {
-        slider(c, 76, 186 + 176 * at, 812, name, icon, active ? percent + "%" : "No turbo", percent / 100f, active, action);
+        slider(c, 76, profiled() ? 154 + 134 * (at + 1) : 186 + 176 * at, 812, name, icon, active ? percent + "%" : "No turbo", percent / 100f, active, action);
     }
 
     private void turbo(Canvas c) {

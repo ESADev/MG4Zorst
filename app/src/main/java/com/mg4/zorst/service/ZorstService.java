@@ -107,7 +107,7 @@ public final class ZorstService extends Service {
         DiagnosticLogger.configure(ZorstService.this, config.loggingEnabled, config.verboseLogging);
         updateScreenState();
         if (!mManualMode) {
-            SignalState.setMasterVolume(config.carVolume);
+            SignalState.setMasterVolume(config.outputVolume);
         }
         boolean shouldMonitor = config.autoStartOn || config.autoStartDrive || mPlayer.isRunning();
             if (shouldMonitor && !mManualMode) {
@@ -215,7 +215,7 @@ public final class ZorstService extends Service {
                 if (mManualMode) SignalState.setSignal(0, 0, 0, true);
                 mManualMode = false;
                 mSignalProvider.read(this);
-                SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+                SignalState.setMasterVolume(EngineConfig.snapshot().outputVolume);
             } else if (test) override.clear();
             else override.start();   // Start in Park plays until the car next leaves and returns to Park.
         }

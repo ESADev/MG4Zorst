@@ -39,7 +39,7 @@ public final class ControlReceiver extends BroadcastReceiver {
         if (!enabled(context)) return;
         int style = s.inductionMode == EngineConfig.TURBO ? s.blowoffStyle :
                 s.inductionMode == EngineConfig.SUPERCHARGER ? s.blowerStyle : -1;
-        int volume = Math.round(s.carVolume * 20);
+        int volume = s.generalVolume >= 0 ? s.generalVolume : Math.round(s.carVolume * 20);
         boolean running = ZorstService.playing();
         boolean stopping = ZorstService.fading();
         boolean test = ZorstService.testing();
@@ -110,7 +110,9 @@ public final class ControlReceiver extends BroadcastReceiver {
             case PREFIX + "SET_VOLUME":
                 int volume = i.getIntExtra("volume", -1);
                 if (volume < 0 || volume > 100) return false;
-                EngineConfig.setCarVolume(volume / 20f);
+                // One slider in the dashboard app moves every drive mode together.
+                if (s.generalVolume >= 0) EngineConfig.setGeneralVolume(volume);
+                else EngineConfig.setCarVolume(volume / 20f);
                 return true;
             case PREFIX + "SET_OVERRUN":
                 int overrun = i.getIntExtra("overrun", -2);

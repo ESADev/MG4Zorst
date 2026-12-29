@@ -241,7 +241,7 @@ public final class MainActivity extends Activity {
                 updateStatus();
             }
             public void volume() {
-                if (!mManualMode) SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+                if (!mManualMode) SignalState.setMasterVolume(EngineConfig.snapshot().outputVolume);
             }
             public void play(boolean on) {
                 mRunning = on;
@@ -670,7 +670,7 @@ public final class MainActivity extends Activity {
 
     private void applyProfile() {
         EngineConfig.save(this);
-        SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+        SignalState.setMasterVolume(EngineConfig.snapshot().outputVolume);
         updateStatus();
     }
 
@@ -888,7 +888,7 @@ public final class MainActivity extends Activity {
                 amount.setText(progress+"%");
                 p.volume = progress*5;
                 EngineConfig.setProfile(index,p);
-                if (index == EngineConfig.snapshot().profileIndex) SignalState.setMasterVolume(p.volume/100f);
+                if (index == EngineConfig.snapshot().profileIndex) SignalState.setMasterVolume(EngineConfig.snapshot().outputVolume);
             }
             public void onStartTrackingTouch(SeekBar bar) {}
             public void onStopTrackingTouch(SeekBar bar) { EngineConfig.save(MainActivity.this); }
@@ -1056,7 +1056,7 @@ public final class MainActivity extends Activity {
         stop.setOnClickListener(v -> {
             mRunning = false; mManualMode = false;
             startService(new Intent(this, ZorstService.class).setAction(ZorstService.ACTION_STOP).putExtra("immediate", true));
-            SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+            SignalState.setMasterVolume(EngineConfig.snapshot().outputVolume);
             updateStatus();
         });
         actions.addView(stop, equalButtonParams());
@@ -1228,7 +1228,7 @@ public final class MainActivity extends Activity {
         EngineConfig.Snapshot config = EngineConfig.snapshot();
         Intent intent = new Intent(this, ZorstService.class);
         intent.setAction(action);
-        intent.putExtra(ZorstService.EXTRA_MASTER, manual ? SignalState.getMasterVolume() : config.carVolume);
+        intent.putExtra(ZorstService.EXTRA_MASTER, manual ? SignalState.getMasterVolume() : config.outputVolume);
         intent.putExtra(ZorstService.EXTRA_MANUAL, manual);
         startForegroundServiceCompat(intent);
     }

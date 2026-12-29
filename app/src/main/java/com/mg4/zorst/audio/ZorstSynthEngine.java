@@ -14,7 +14,7 @@ public final class ZorstSynthEngine {
     private final CabinMix cabin = new CabinMix();
     private final DriveLoad drive = new DriveLoad();
     private volatile double driveLoad;
-    private static final double[] CABIN_INTERIOR = {.8, .55, .15};
+    private static final double[] CABIN_INTERIOR = {.7, .35, .15};
     private final EngineRenderer renderer = new EngineRenderer(this::prepare);
     private int debugBlocks;
     private volatile boolean physicsRunning;
@@ -43,7 +43,7 @@ public final class ZorstSynthEngine {
         if (sequence != null) sequence.mix(output, frames);
         DriveSignal signal = SignalState.getSignal();
         cabin.apply(output, written, audible != null && audible.cabinMix ? audible.profileIndex : -1,
-                signal, driveLoad, signal.sampleMs == 0 ? 0 : android.os.SystemClock.elapsedRealtime());
+                signal, driveLoad, SignalState.getMasterVolume(), signal.sampleMs == 0 ? 0 : android.os.SystemClock.elapsedRealtime());
         // Gate the complete stereo mix, including starter samples, without stopping the session.
         int target = audible != null && audible.silentProfile ? 0 : MUTE_FRAMES;
         if (profileGain < 0) profileGain = target;
@@ -169,7 +169,7 @@ public final class ZorstSynthEngine {
         }
         // Ramp across the change instead of running two renderers on the head unit.
         if (audible != null && (config.profileIndex != audible.profileIndex
-                || config.engineLayout != audible.engineLayout) && fadeStep > 0) {
+                || config.engineLayout != audible.engineLayout || config.cabinMix != audible.cabinMix) && fadeStep > 0) {
             fadeStep--;
             config = audible;
             liftTime = -1;
@@ -194,7 +194,7 @@ public final class ZorstSynthEngine {
         state.gear = powertrain.gear();
         state.ready = signal.ready;
         launchSound(state, signal);
-        state.volume = SignalState.getMasterVolume() * fadeStep / 8.0;
+        state.volume = (config.cabinMix ? CabinMix.REFERENCE : SignalState.getMasterVolume()) * fadeStep / 8.0;
         state.overrunStyle = config.overrunStyle;
         state.bovGain = upperHalf(config.bovVolume / 100.0, 2);
         state.liftSeconds = -1;

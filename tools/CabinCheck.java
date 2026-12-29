@@ -35,7 +35,7 @@ public final class CabinCheck {
 
     private static double level(int mode, int gear, float pedal, float power, float speed) {
         SignalState.setSignal(pedal, Math.max(0, -power), speed, true, gear, mode, power);
-        SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+        SignalState.setMasterVolume(EngineConfig.snapshot().outputVolume);
         ZorstSynthEngine synth = new ZorstSynthEngine(44100);
         short[] block = new short[512];
         double sum = 0;
@@ -48,7 +48,7 @@ public final class CabinCheck {
 
     /** RMS of each 23 ms window while the pedal steps from one value to another after two seconds. */
     private static double[] step(int mode, float from, float to, float speed, double seconds) {
-        SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+        SignalState.setMasterVolume(EngineConfig.snapshot().outputVolume);
         ZorstSynthEngine synth = new ZorstSynthEngine(44100);
         int start = 344, windows = (int)(seconds * 43);
         double[] rms = new double[windows + 1];
@@ -56,7 +56,7 @@ public final class CabinCheck {
         for (int b = 0; b < start + windows * 4; b++) {
             float pedal = b < start ? from : to;
             SignalState.setSignal(pedal, 0, speed, true, 4, mode, pedal);
-            if (b == 0) SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+            if (b == 0) SignalState.setMasterVolume(EngineConfig.snapshot().outputVolume);
             synth.render(block, 256);
             int w = b < start ? 0 : 1 + (b - start) / 4;
             if (b >= start - 64) for (short v : block) rms[w] += (double)v * v / (w == 0 ? 32768 : 2048);
@@ -76,7 +76,7 @@ public final class CabinCheck {
     /** Share of energy above about 1 kHz, after two high-pass stages. */
     private static double brightness(int mode) {
         SignalState.setSignal(.7f, 0, 50, true, 4, mode, .7f);
-        SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+        SignalState.setMasterVolume(EngineConfig.snapshot().outputVolume);
         ZorstSynthEngine synth = new ZorstSynthEngine(44100);
         short[] block = new short[512];
         double low = 0, low2 = 0, high = 0, all = 0;
@@ -117,6 +117,28 @@ public final class CabinCheck {
             System.out.printf("profile %d pedal %.2f: %d upshifts, limiter %d ms%n", profile, pedal, shifts, limited * 8);
             assert limited == 0 && shifts >= 2;
         }
+    }
+
+    /** General volume moves every mode by the same amount, without changing the engine's character. */
+    private static void volume() {
+        for (int mode : new int[]{2, 3, 4}) {
+            EngineConfig.setGeneralVolume(50);
+            double normal = level(mode, 4, .7f, .7f, 50), bright = brightness(mode);
+            EngineConfig.setGeneralVolume(25);
+            double half = level(mode, 4, .7f, .7f, 50) / normal;
+            EngineConfig.setGeneralVolume(100);
+            double twice = level(mode, 4, .7f, .7f, 50) / normal, loud = brightness(mode);
+            System.out.printf("mode %d: general 25 x%.2f, general 100 x%.2f, bright %.4f to %.4f%n", mode, half, twice, bright, loud);
+            assert half > .45 && half < .65 && twice > 1.6 && twice < 2.1 && Math.abs(loud / bright - 1) < .45;
+            EngineConfig.setGeneralVolume(0);
+            assert level(mode, 4, .7f, .7f, 50) == 0;
+        }
+        EngineConfig.setGeneralVolume(70);
+        save();
+        EngineConfig.setGeneralVolume(50);
+        load();
+        assert EngineConfig.snapshot().generalVolume == 70;
+        EngineConfig.setGeneralVolume(50);
     }
 
     private static void response() {
@@ -196,6 +218,7 @@ public final class CabinCheck {
         }
         EngineConfig.setCustomPower(CustomPower.profile(0, "SWI69-1"));
         assert EngineConfig.soundMode(7) == 4 : "An unreadable value keeps the last setting";
+        volume();
         fullThrottle();
         response();
         if (args.length > 0) preview(args[0]);

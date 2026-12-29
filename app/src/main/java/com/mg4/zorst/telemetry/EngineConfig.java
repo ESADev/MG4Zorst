@@ -232,6 +232,8 @@ public final class EngineConfig {
     private static final DriveProfile[] profiles = {new DriveProfile(0), new DriveProfile(1), new DriveProfile(2)};
     private static boolean profilesEnabled;
     private static boolean cabinMix;
+    /** One volume above the drive profiles: 0 to 100, where 50 plays each profile at its own level. */
+    private static int generalVolume = 50;
     private static int carProfile = -1, previewProfile = 1;
 
     public static final class DriveProfile {
@@ -322,6 +324,10 @@ public final class EngineConfig {
 
     public static void setProfilesEnabled(boolean enabled) {
         synchronized (LOCK) { profilesEnabled=enabled; }
+    }
+
+    public static void setGeneralVolume(int percent) {
+        synchronized (LOCK) { generalVolume = clampPercent(percent, 0, 100); }
     }
 
     public static void setCabinMix(boolean enabled) {
@@ -415,6 +421,7 @@ public final class EngineConfig {
             globalOverrun = clampPercent(p.getInt("overrun_default", 0), 0, 3);
             profilesEnabled = p.getBoolean("drive_profiles", fresh);
             cabinMix = p.getBoolean("cabin_mix", fresh);
+            generalVolume = clampPercent(p.getInt("general_volume", 50), 0, 100);
             for (int i=0; i<profiles.length; i++) {
                 profiles[i] = new DriveProfile(i);
                 if (fresh) profiles[i].cabinDefaults(i);
@@ -515,6 +522,7 @@ public final class EngineConfig {
             e.putInt("overrun_default", globalOverrun);
             e.putBoolean("drive_profiles",profilesEnabled);
             e.putBoolean("cabin_mix", cabinMix);
+            e.putInt("general_volume", generalVolume);
             for(int i=0;i<profiles.length;i++) profiles[i].save(e,"profile_"+i+"_");
             e.putInt("engine_layout", sEngineLayout);
             e.putInt("synth_engine_layout", sEngineLayout);
@@ -858,6 +866,10 @@ public final class EngineConfig {
         public final boolean autoStartDrive, stopInPark, silentProfile;
         public final boolean startSounds;
         public final float carVolume;
+        /** General volume with drive profiles on, otherwise -1: one engine then has one volume. */
+        public final int generalVolume;
+        /** What to play: the profile's volume scaled by the general one. */
+        public final float outputVolume;
         public final boolean loggingEnabled;
         public final boolean verboseLogging;
 
@@ -927,6 +939,8 @@ public final class EngineConfig {
             this.autoStartDrive = autoStartDrive;
             this.startSounds = sStartSounds;
             this.carVolume = carVolume;
+            generalVolume = p == null ? -1 : EngineConfig.generalVolume;
+            outputVolume = p == null ? carVolume : carVolume * EngineConfig.generalVolume / 50f;
             this.loggingEnabled = loggingEnabled;
             this.verboseLogging = verboseLogging;
         }

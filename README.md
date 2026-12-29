@@ -112,6 +112,8 @@ keeps its settings; turn it on with **Drive profiles > Cabin mix**.
 - Eco is the most muffled and slowest to kick down. Sports opens up more above 1 kHz,
   reacts faster and downshifts sooner.
 - The car's Custom mode sounds like the Power setting chosen inside it: Eco, Normal or Sport.
+- **Sound & startup > General volume** moves every drive mode together, and so does the volume in MG4Dash.
+  50% plays each mode at its own level. Each mode keeps its own volume as well.
 - It is silent in P, R and N, and at a standstill until you press the pedal.
 
 Run `tools/sound_preview.ps1` and open http://localhost:8765 to drive the real renderer with a pedal in the browser.

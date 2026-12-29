@@ -97,7 +97,7 @@ No extras are needed for playback or state requests.
 | SET_ENGINE | String `engine` from the table below. |
 | SET_INDUCTION | Int `induction`: -1 inherit global, 0 NA, 1 Turbo, 2 Supercharger. Optional Int `style` only for 1 or 2. |
 | SET_OVERRUN | Int `overrun`: -1 inherit global, 0 Off, 1 Subtle, 2 Sport, 3 Aggressive. |
-| SET_VOLUME | Int `volume` 0..100, the same percentage as the Engine volume slider. Not Android media volume or manual test volume. |
+| SET_VOLUME | Int `volume` 0..100. With drive profiles on it is the General volume for all modes, where 50 plays each at its own level; with them off it is the Engine volume slider. Not Android media volume or manual test volume. |
 | SET_PROFILES | Boolean `profiles`. Changes whether saved drive profiles are applied; does not change the car's drive mode. |
 
 Turbo styles: 0 Standard BOV, 1 Flutter, 2 Surge, 3 Snap.
