@@ -25,7 +25,7 @@ final class MenuView extends TouchPanel {
         String version();
     }
 
-    static final int HOME = 0, ENGINES = 1, TUNING = 2, INDUCTION = 3, TRANSMISSION = 4, LEVELS = 5, MORE = 6;
+    static final int HOME = 0, ENGINES = 1, TUNING = 2, INDUCTION = 3, TRANSMISSION = 4, LEVELS = 5, MORE = 6, ALL_ENGINES = 7;
     static final int START_ON = 0, START_DRIVE = 1, STOP_PARK = 2, DIALS_FIRST = 3, START_SOUNDS = 4, REMOTE = 5;
     static final int SHOW_DIALS = 100, SHOW_PROFILES = 101, SHOW_TEST = 102, SHOW_DIAGNOSTICS = 103,
             SHOW_UPDATES = 104, APP_ICON = 105;
@@ -35,6 +35,12 @@ final class MenuView extends TouchPanel {
             GEAR_SOUND = 16, OWN_GEAR_SOUND = 17, GEARS = 18, SHIFTS = 19, LAUNCH = 20;
     private static final int ENGINE_LEVEL = 30, TURBO_LEVEL = 31, BLOWOFF_LEVEL = 32, WHINE_LEVEL = 33, GENERAL_LEVEL = 29,
             PEAK = 34, GEAR_TUNE = 35;
+
+    /** The three offered first: clearly different from each other, and all at home in a road car. */
+    private static final int[] MAIN_ENGINES = {EngineConfig.ENGINE_TURBO_4, EngineConfig.ENGINE_STRAIGHT_6,
+            EngineConfig.ENGINE_V8};
+    private static final String[] MAIN_NAMES = {"4 cylinder turbo", "6 cylinder", "V8"};
+    private static final String[] MAIN_NOTES = {"Calm, everyday", "Smooth and full", "Deep and rumbling"};
 
     private static final String[] GROUPS = {"Inline", "V engines", "Flat, rotary and electric"};
     private static final int[][] ENGINE_GROUPS = {
@@ -75,7 +81,7 @@ final class MenuView extends TouchPanel {
     /** True when there was an inner page to leave. */
     boolean back() {
         if (page == HOME) return false;
-        open(page == TUNING ? ENGINES : HOME);
+        open(page == TUNING || page == ALL_ENGINES ? ENGINES : HOME);
         return true;
     }
 
@@ -117,6 +123,11 @@ final class MenuView extends TouchPanel {
     }
 
     private void stepEngine(int by) {
+        // The arrows stay among the main three unless another engine was picked under Advanced.
+        for (int i = 0; i < 3; i++) if (!now.silentProfile && MAIN_ENGINES[i] == now.engineLayout) {
+            engine(MAIN_ENGINES[(i + by + 3) % 3]);
+            return;
+        }
         int count = 0, at = 0;
         for (int[] group : ENGINE_GROUPS) for (int engine : group) {
             if (engine == now.engineLayout) at = count;
@@ -304,6 +315,7 @@ final class MenuView extends TouchPanel {
         shade(c, veil);
         switch (page) {
             case ENGINES: engines(c); break;
+            case ALL_ENGINES: engines(c); break;
             case TUNING: tune(c); break;
             case INDUCTION: turbo(c); break;
             case TRANSMISSION: gearbox(c); break;
@@ -444,6 +456,23 @@ final class MenuView extends TouchPanel {
         text(c, summary, 68, 516, 32, SOFT, Paint.Align.LEFT, false, 430);
         key(c, 56, 560, 452, 104, 16, false, ACCENT, GO, TUNING);
         face(c, 56, 560, 452, 104, TUNE, 52, "Tune", 40, TEXT, ACCENT);
+        if (page == ENGINES) {
+            for (int i = 0; i < 3; i++) {
+                float y = 144 + i * 138;
+                boolean on = !now.silentProfile && MAIN_ENGINES[i] == now.engineLayout;
+                key(c, 562, y, 1326, 126, 18, on, ACCENT, PICK, MAIN_ENGINES[i]);
+                cylinders(c, MAIN_ENGINES[i], 662, y + 63, on ? DARK : ACCENT);
+                text(c, MAIN_NAMES[i], 770, y + 63, 50, on ? DARK : TEXT, Paint.Align.LEFT, true, 560);
+                text(c, MAIN_NOTES[i], 1848, y + 63, 36, on ? DARK : SOFT, Paint.Align.RIGHT, false, 480);
+            }
+            key(c, 562, 574, 1326, 114, 18, false, ACCENT, GO, ALL_ENGINES);
+            boolean other = !now.silentProfile;
+            for (int engine : MAIN_ENGINES) other &= engine != now.engineLayout;
+            text(c, "Advanced", 770, 631, 44, TEXT, Paint.Align.LEFT, true, 400);
+            text(c, other ? engineName() + " selected" : "All " + EngineConfig.ENGINE_COUNT + " engines", 1848, 631, 36,
+                    other ? ACCENT : SOFT, Paint.Align.RIGHT, false, 600);
+            return;
+        }
         for (int g = 0; g < GROUPS.length; g++) {
             float y = 140 + g * 186;
             text(c, GROUPS[g], 562, y + 18, 30, SOFT, Paint.Align.LEFT, false, 800);

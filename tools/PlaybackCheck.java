@@ -39,7 +39,10 @@ public final class PlaybackCheck {
         assert cold.target() == cold.capacity();
         assert cold.dropout() == cold.capacity();
         for (int i = 0; i < 200; i++) cold.quietWindow();
-        assert cold.target() == 8 * BufferPlan.BLOCK;
+        assert cold.target() == 10 * BufferPlan.BLOCK;
+        cold.dropout();
+        for (int i = 0; i < 1000; i++) cold.quietWindow();
+        assert cold.target() == 14 * BufferPlan.BLOCK : "A length that dropped out must not come back";
 
         EngineConfig.DriveProfile eco = EngineConfig.profile(0);
         eco.silent = true;

@@ -248,7 +248,9 @@ final class LiveEngine implements SoundSource {
         }
         if (this.shifting) {
             double remaining = shiftTimer / duration;
-            dMax *= transmission == 0 ? .8 * (1 - aggression)
+            // A long torque cut right after flooring the pedal sounds like a stutter in the cabin.
+            if (cabin >= 0 && transmission == 0) dMax *= down ? 1 : .7;
+            else dMax *= transmission == 0 ? .8 * (1 - aggression)
                     : transmission == 3 ? .76 : .35 * (1 - aggression);
             if (down) dMax += match * .7 * Math.sin(Math.PI * remaining);
         }
@@ -408,7 +410,7 @@ final class LiveEngine implements SoundSource {
         down = i < gear;
         entryRpm = rpm;
         duration = (transmission == 1 ? .115 : transmission == 2 ? .105 :
-                transmission == 3 ? .51 : SHIFT_TIME) * (1.25 - .5 * aggression);
+                transmission == 3 ? .51 : cabin >= 0 ? .2 : SHIFT_TIME) * (1.25 - .5 * aggression);
         this.gear = i;
         this.shifting = true;
         this.shiftTimer = duration;

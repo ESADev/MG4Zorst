@@ -37,6 +37,7 @@ public final class Mg4SignalProvider {
     private float brakeValid, powerValid;
     private int lastSign;
     private int pedalMisses;
+    private long lastStatus;
     private long nextCustomRead;
     private String firmware;
     private float customRaw = Float.NaN;
@@ -168,7 +169,10 @@ public final class Mg4SignalProvider {
                     + (phase == LaunchControl.Phase.RELEASE ? " sinceReadyMs=" + (now - armedAt) : ""));
         }
         previous = phase;
-        SignalState.setTelemetryStatus(String.format(Locale.US,
+        // For people to read, so the 20 ms polling must not pay for it every time.
+        if (now - lastStatus >= 250) {
+            lastStatus = now;
+            SignalState.setTelemetryStatus(String.format(Locale.US,
                 "Telemetry: %s %s\nspeed %s  pedal %s  power %s  regen %.2f\ngear %s  eng %s  mode %s  ready %s",
                 mConnectionStatus,
                 mCallbacksRegistered ? "cb" : "pull",
@@ -180,6 +184,7 @@ public final class Mg4SignalProvider {
                 fmt(rawEngineState),
                 fmt(rawDriveMode),
                 ready ? "yes" : "no"));
+        }
         return signal;
     }
 

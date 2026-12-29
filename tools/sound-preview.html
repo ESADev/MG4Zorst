@@ -37,8 +37,8 @@ input[type=range]{width:220px;accent-color:#64b5ff}aside button{width:100%;margi
 <aside><div id="pedal" role="slider" tabindex="0" aria-label="Gaz pedalı" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="fill"></div><div id="pct">0%</div><div id="hint">Basılı tut, yukarı çek<br>veya klavyede ↑</div></div>
 <button id="brake">Fren (↓)</button><button id="acc" aria-pressed="false">Hız sabitleyici</button></aside></main>
 <script>
-const $=i=>document.getElementById(i),R=44100,N=1024;
-let ctx,out,roadGain,roadTone,next=0,on=false,mode=3,custom=1,cabin=1,volume=null,general=50,engine=null,motor=-1,reset=true,shown=-1;
+const $=i=>document.getElementById(i),R=44100;
+let ctx,out,roadGain,roadTone,on=false,mode=3,custom=1,cabin=1,volume=null,general=50,engine=null,motor=-1,reset=true,shown=-1;
 let v=0,hold=0,pedal=0,keyUp=false,brake=false,acc=0,power=0,test=null,tt=0,hist=[],level=0,gaps=0;
 const tests={city:t=>t<4?.32:t<9?.14:t<12?0:t<15?.4:t<22?.15:t<27?0:null,
  kick:t=>t<3?.15:t<8?.95:t<12?.12:t<15?0:null, road:t=>t<30?'acc':null};
@@ -52,29 +52,35 @@ function step(dt){
   power=Math.max(-1,Math.min(1,f*ms/150000)); v=Math.max(0,Math.min(160,v+(f-drag*Math.min(1,ms)-(brake?9000:0))/1700*dt*3.6));
   if(brake)power=Math.min(power,-.2);
 }
-async function pump(){
-  while(on){
-    if(next-ctx.currentTime>.08){await new Promise(r=>setTimeout(r,5));continue}
-    step(N/R);
-    const q=`/pcm?pedal=${pedal.toFixed(3)}&speed=${v.toFixed(2)}&power=${power.toFixed(3)}&mode=${mode}&custom=${custom}&cabin=${cabin}`+(volume!==null?'&volume='+volume:'')+'&general='+general+(engine!==null?'&engine='+engine:'')+(reset?'&reset=1':'');
-    volume=engine=null;reset=false;let r;try{r=await fetch(q);if(!r.ok)throw 0}catch(e){toggle();$('on').textContent='Sunucu kapalı';return}
-    const s=r.headers.get('X-State').split(','),d=new Int16Array(await r.arrayBuffer()),b=ctx.createBuffer(2,N,R),a=b.getChannelData(0),c=b.getChannelData(1);let e=0;
-    for(let i=0;i<N;i++){a[i]=d[2*i]/32768;c[i]=d[2*i+1]/32768;e+=a[i]*a[i]}
-    if(next<ctx.currentTime+.01){if(next)gaps++;next=ctx.currentTime+.04}
-    const n=ctx.createBufferSource();n.buffer=b;n.connect(out);n.start(next);next+=N/R;
-    level=Math.sqrt(e/N);hist.push([pedal,level]);if(hist.length>517)hist.shift();
-    roadGain.gain.setTargetAtTime($('road').value/100*.16*Math.pow(v/120,1.4),ctx.currentTime,.1);roadTone.frequency.setTargetAtTime(180+v*4,ctx.currentTime,.1);
-    if(engine===null&&+s[5]!==motor){motor=+s[5];marks()}
-    $('rpm').textContent=Math.round(s[0]/10)*10;$('gear').textContent=s[1];
-    if(s[2]!==shown||document.activeElement!==$('vol')){shown=s[2];$('vol').value=s[3]}$('volt').textContent='%'+$('vol').value;$('voln').textContent=['Eco','Normal','Sport'][s[2]]+' sesi';
-  }
-}
+// Audio runs in its own threads: a worker fetches, an AudioWorklet plays. A busy page cannot interrupt it.
+const url=code=>URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+const fetcher=`let port,url='',run=false,sent=0,used=0,target=5120,busy=false,once='';
+async function fill(){if(busy)return;busy=true;try{while(run&&sent-used<target){const extra=once;once='';const r=await fetch(url+extra);if(!r.ok)throw 0;const s=r.headers.get('X-State'),d=new Int16Array(await r.arrayBuffer());let e=0;for(let i=0;i<d.length;i+=2)e+=d[i]*d[i];const n=d.length/2;sent+=n;port.postMessage(d,[d.buffer]);postMessage({s,level:Math.sqrt(e/n)/32768})}}catch(e){run=false;postMessage({dead:1})}busy=false}
+onmessage=e=>{const m=e.data;if(m.port){port=m.port;port.onmessage=x=>{used=x.data.used;if(x.data.gap){target=Math.min(12288,target+1024);postMessage({gap:1})}fill()}}if(m.url)url=m.url;if(m.once)once+=m.once;if('run' in m){run=m.run;fill()}}`;
+const player=`registerProcessor('player',class extends AudioWorkletProcessor{constructor(){super();this.q=[];this.at=0;this.left=0;this.used=0;this.n=0;this.play=false;this.g=0;this.a=this.b=0;this.port.onmessage=e=>{const p=e.data.port;p.onmessage=x=>{this.q.push(x.data);this.left+=x.data.length/2};this.p=p}}
+process(i,o){const [L,R]=o[0];let gap=0;if(!this.play&&this.left>=4096)this.play=true;for(let k=0;k<L.length;k++){if(this.play&&!this.q.length){this.play=false;gap=1}
+if(this.play){const d=this.q[0];this.a=d[this.at++]/32768;this.b=d[this.at++]/32768;this.used++;this.left--;if(this.at>=d.length){this.q.shift();this.at=0}this.g=Math.min(1,this.g+.004)}else this.g*=.995;L[k]=this.a*this.g;R[k]=this.b*this.g}
+if(this.p&&(gap||++this.n%4==0))this.p.postMessage({used:this.used,gap});return true}})`;
+let worker,last=0;
+function reply(e){const m=e.data;if(m.gap){gaps++;return}if(m.dead){if(on)toggle();$('on').textContent='Sunucu kapalı';return}
+  const s=m.s.split(',');level=m.level;hist.push([pedal,level]);if(hist.length>517)hist.shift();
+  if(engine===null&&+s[5]!==motor){motor=+s[5];marks()}
+  $('rpm').textContent=Math.round(s[0]/10)*10;$('gear').textContent=s[1];
+  if(s[2]!==shown||document.activeElement!==$('vol')){shown=s[2];$('vol').value=s[3]}$('volt').textContent='%'+$('vol').value;$('voln').textContent=['Eco','Normal','Sport'][s[2]]+' sesi'}
+function drive(){const t=performance.now(),dt=Math.min(.1,(t-last)/1000);last=t;if(!on||!worker)return;step(dt);
+  let once=(volume!==null?'&volume='+volume:'')+(engine!==null?'&engine='+engine:'')+(reset?'&reset=1':'');volume=engine=null;reset=false;
+  worker.postMessage({once,url:location.origin+`/pcm?pedal=${pedal.toFixed(3)}&speed=${v.toFixed(2)}&power=${power.toFixed(3)}&mode=${mode}&custom=${custom}&cabin=${cabin}&general=${general}`});
+  roadGain.gain.setTargetAtTime($('road').value/100*.16*Math.pow(v/120,1.4),ctx.currentTime,.1);roadTone.frequency.setTargetAtTime(180+v*4,ctx.currentTime,.1)}
+setInterval(drive,12);
+async function connect(){await ctx.audioWorklet.addModule(url(player));const n=new AudioWorkletNode(ctx,'player',{numberOfInputs:0,outputChannelCount:[2]}),c=new MessageChannel();n.connect(out);n.port.postMessage({port:c.port1},[c.port1]);
+  const w=new Worker(url(fetcher));w.onmessage=reply;w.postMessage({port:c.port2},[c.port2]);worker=w;drive();w.postMessage({run:on})}
 function toggle(){on=!on;$('on').setAttribute('aria-pressed',on);$('on').textContent=on?'Sesi kapat':'Sesi aç';
+  if(worker)worker.postMessage({run:on});
   if(!on){out&&out.gain.setTargetAtTime(0,ctx.currentTime,.01);roadGain&&roadGain.gain.setTargetAtTime(0,ctx.currentTime,.02);return}
   if(!ctx){ctx=new AudioContext({sampleRate:R,latencyHint:'interactive'});out=ctx.createGain();out.connect(ctx.destination);
     const nb=ctx.createBuffer(1,R*4,R),x=nb.getChannelData(0);let p=0;for(let i=0;i<x.length;i++){p=.97*p+.03*(Math.random()*2-1);x[i]=p*7}
-    const src=ctx.createBufferSource();src.buffer=nb;src.loop=true;roadTone=ctx.createBiquadFilter();roadTone.type='lowpass';roadGain=ctx.createGain();roadGain.gain.value=0;src.connect(roadTone).connect(roadGain).connect(ctx.destination);src.start()}
-  ctx.resume();out.gain.setTargetAtTime(1,ctx.currentTime,.02);next=0;reset=true;if(motor>=0)engine=motor;pump()}
+    const src=ctx.createBufferSource();src.buffer=nb;src.loop=true;roadTone=ctx.createBiquadFilter();roadTone.type='lowpass';roadGain=ctx.createGain();roadGain.gain.value=0;src.connect(roadTone).connect(roadGain).connect(ctx.destination);src.start();connect()}
+  ctx.resume();out.gain.setTargetAtTime(1,ctx.currentTime,.02);reset=true;if(motor>=0)engine=motor}
 function stopTest(){test=null;hold=0;acc=0;marks()}
 function marks(){document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==mode));document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==custom));
   document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===test));document.querySelectorAll('[data-e]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.e==motor));document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==cabin));$('powers').hidden=mode!=7}
