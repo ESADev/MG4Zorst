@@ -119,7 +119,10 @@ public final class ZorstService extends Service {
             logVerboseSnapshot(config);
             boolean staging = EngineConfig.launchAudio && !mManualMode && shouldMonitor
                     && SignalState.getSignal().launch != com.mg4.zorst.telemetry.LaunchControl.Phase.OFF;
-            mHandler.postDelayed(this, staging ? 20 : 50);
+            // The pedal must be heard at once, so follow it closely while the sound plays in gear.
+            boolean driving = config.cabinMix && !mManualMode && mPlayer.isRunning()
+                    && SignalState.getSignal().gear != 1;
+            mHandler.postDelayed(this, staging || driving ? 20 : 50);
         }
     };
 

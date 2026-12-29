@@ -61,7 +61,7 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_WRITE_STORAGE_FOR_LOG = 42;
     private static final String FALLBACK_VERSION = "0.2.29";
     private static final java.util.concurrent.atomic.AtomicBoolean updating = new java.util.concurrent.atomic.AtomicBoolean();
-    private static final String RELEASES_LATEST_URL = "https://api.github.com/repos/suchhodler-boop/MG4Zorst/releases/latest";
+    private static final String RELEASES_LATEST_URL = "https://api.github.com/repos/ESADev/MG4Zorst/releases/latest";
     private static final int BG = Color.rgb(10, 12, 15);
     private static final int PANEL = Color.rgb(22, 25, 31);
     private static final int PANEL_2 = Color.rgb(30, 34, 42);
@@ -1701,7 +1701,7 @@ public final class MainActivity extends Activity {
             if (!version.matches("[0-9]+\\.[0-9]+\\.[0-9]+") || assets == null
                     || root.optBoolean("draft") || root.optBoolean("prerelease")) return null;
             String apkName = "MG4Zorst-" + version + "-platform-signed.apk";
-            String apkUrl = "https://github.com/suchhodler-boop/MG4Zorst/releases/download/v"
+            String apkUrl = "https://github.com/ESADev/MG4Zorst/releases/download/v"
                     + version + "/" + apkName;
             for (int i = 0; i < assets.length(); i++) {
                 JSONObject asset = assets.optJSONObject(i);

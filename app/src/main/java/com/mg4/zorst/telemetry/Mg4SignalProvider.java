@@ -36,6 +36,10 @@ public final class Mg4SignalProvider {
     private long lastTrace, lastFlags, armedAt;
     private float brakeValid, powerValid;
     private int lastSign;
+    private int pedalMisses;
+    private long nextCustomRead;
+    private String firmware;
+    private float customRaw = Float.NaN;
     private static final long FRESH_MS = 1500L;
 
     private Object mCar;
@@ -70,7 +74,7 @@ public final class Mg4SignalProvider {
         }
 
         float rawSpeed = readFloat(PROP_SPEED);
-        float rawAccelDecel = readFloat(PROP_SENSOR_ACC_PEDAL_POS);
+        float rawAccelDecel = readPedal(now);
         // This is an INT32 percentage. Avoid a stale callback across zero or release.
         float rawPowerPercent = readInteger(PROP_SENSOR_DRIVE_EFFICIENCY);
         float rawGear = readGear(now, rawSpeed);
@@ -90,6 +94,17 @@ public final class Mg4SignalProvider {
             mLatchedDriveMode = rawMode;
         }
         int driveMode = mLatchedDriveMode;
+        if (driveMode == 7 && now >= nextCustomRead) {
+            nextCustomRead = now + 300;
+            if (firmware == null) firmware = CustomPower.firmware();
+            float raw = readInteger(CustomPower.PROPERTY);
+            int profile = Float.isNaN(raw) ? -1 : CustomPower.profile(Math.round(raw), firmware);
+            EngineConfig.setCustomPower(profile);
+            if (raw != customRaw && !(Float.isNaN(raw) && Float.isNaN(customRaw))) {
+                customRaw = raw;
+                DiagnosticLogger.log("custom", "power raw=" + raw + " profile=" + profile + " firmware=" + firmware);
+            }
+        }
         // Full signed drivetrain power for the gearbox: negative = regen/deceleration,
         // positive = drive load (hills/acceleration). The 0-1 regen below is derived from this.
         float powerSigned = Math.max(-1f, Math.min(1f, cleanFloat(rawPowerPercent, 0f) / 100f));
@@ -331,7 +346,8 @@ public final class Mg4SignalProvider {
             };
             for (int prop : props) {
                 try {
-                    register.invoke(mCarPropertyManager, mCallbackProxy, prop, 20f);
+                    register.invoke(mCarPropertyManager, mCallbackProxy, prop,
+                            prop == PROP_SENSOR_ACC_PEDAL_POS ? 50f : 20f);
                 } catch (Throwable t) {
                     Log.w(TAG, "registerCallback failed 0x" + Integer.toHexString(prop) + ": " + t.getMessage());
                 }
@@ -389,6 +405,20 @@ public final class Mg4SignalProvider {
             if (n == null) n = getNumberProperty(id, Float.class, AREA_ZERO);
         }
         return n == null ? Float.NaN : n.floatValue();
+    }
+
+    /** A pushed pedal value can be one callback period old. Ask the car when it is, unless it never answers. */
+    private float readPedal(long now) {
+        Long time = mCallbackTimes.get(PROP_SENSOR_ACC_PEDAL_POS);
+        if (pedalMisses < 5 && time != null && now - time > 15) {
+            Number n = getNumberProperty(PROP_SENSOR_ACC_PEDAL_POS, Float.class, AREA_GLOBAL);
+            if (n != null) {
+                pedalMisses = 0;
+                return n.floatValue();
+            }
+            pedalMisses++;
+        }
+        return readFloat(PROP_SENSOR_ACC_PEDAL_POS);
     }
 
     private float readFloat(int propId) {

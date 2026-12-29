@@ -332,11 +332,20 @@ public final class EngineConfig {
         synchronized (LOCK) { previewProfile=clampPercent(index,0,2); }
     }
 
+    // Custom mode sounds like the Power setting chosen inside it. Normal until the car has told us.
+    private static volatile int customPower = 1;
+
+    static void setCustomPower(int profile) { if (profile >= 0 && profile <= 2) customPower = profile; }
+
+    /** Drive mode whose sound to use: Custom (7) follows its own Power setting. */
+    public static int soundMode(int mode) { return mode == 7 ? customPower + 2 : mode; }
+
     static void driveModeChanged(int mode) {
         synchronized (LOCK) {
             switch(mode) {
                 case 2: case 6: carProfile=0; break;
-                case 3: case 7: carProfile=1; break;
+                case 3: carProfile=1; break;
+                case 7: carProfile=customPower; break;
                 case 4: carProfile=2; break;
                 default: carProfile=-1;
             }
@@ -390,7 +399,12 @@ public final class EngineConfig {
     private EngineConfig() {}
 
     public static void load(Context context) {
-        loadPreferences(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE));
+        SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        // A new install works with the MG4Dash button at once. Existing choices stay as they are.
+        SharedPreferences control = context.getSharedPreferences("external_control", Context.MODE_PRIVATE);
+        if (p.getAll().isEmpty() && !control.contains("enabled"))
+            control.edit().putBoolean("enabled", true).apply();
+        loadPreferences(p);
     }
 
     static void loadPreferences(SharedPreferences p) {

@@ -37,11 +37,78 @@ public final class CabinCheck {
         ZorstSynthEngine synth = new ZorstSynthEngine(44100);
         short[] block = new short[512];
         double sum = 0;
-        for (int b = 0; b < 220; b++) {
+        for (int b = 0; b < 420; b++) {
             synth.render(block, 256);
-            if (b >= 120) for (short v : block) sum += (double)v * v;
+            if (b >= 270) for (short v : block) sum += (double)v * v;
         }
-        return Math.sqrt(sum / 51200);
+        return Math.sqrt(sum / 76800);
+    }
+
+    /** RMS of each 23 ms window while the pedal steps from one value to another after two seconds. */
+    private static double[] step(int mode, float from, float to, float speed, double seconds) {
+        SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+        ZorstSynthEngine synth = new ZorstSynthEngine(44100);
+        int start = 344, windows = (int)(seconds * 43);
+        double[] rms = new double[windows + 1];
+        short[] block = new short[512];
+        for (int b = 0; b < start + windows * 4; b++) {
+            float pedal = b < start ? from : to;
+            SignalState.setSignal(pedal, 0, speed, true, 4, mode, pedal);
+            if (b == 0) SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+            synth.render(block, 256);
+            int w = b < start ? 0 : 1 + (b - start) / 4;
+            if (b >= start - 64) for (short v : block) rms[w] += (double)v * v / (w == 0 ? 32768 : 2048);
+        }
+        for (int i = 0; i < rms.length; i++) rms[i] = Math.sqrt(rms[i]);
+        return rms;
+    }
+
+    private static int halfway(double[] rms) {
+        double end = 0;
+        for (int i = rms.length - 10; i < rms.length; i++) end += rms[i] / 10;
+        for (int i = 1; i < rms.length; i++)
+            if (Math.abs(rms[i] - rms[0]) >= Math.abs(end - rms[0]) / 2) return i * 23;
+        throw new AssertionError("no response");
+    }
+
+    /** Share of energy above about 1 kHz, after two high-pass stages. */
+    private static double brightness(int mode) {
+        SignalState.setSignal(.7f, 0, 50, true, 4, mode, .7f);
+        SignalState.setMasterVolume(EngineConfig.snapshot().carVolume);
+        ZorstSynthEngine synth = new ZorstSynthEngine(44100);
+        short[] block = new short[512];
+        double low = 0, low2 = 0, high = 0, all = 0;
+        for (int b = 0; b < 500; b++) {
+            synth.render(block, 256);
+            for (int i = 0; b > 200 && i < 512; i += 2) {
+                low += (block[i] - low) * .133;
+                double once = block[i] - low;
+                low2 += (once - low2) * .133;
+                high += (once - low2) * (once - low2);
+                all += (double)block[i] * block[i];
+            }
+        }
+        return high / all;
+    }
+
+    private static void response() {
+        for (int mode : new int[]{2, 3, 4}) {
+            int press = halfway(step(mode, .1f, .7f, 50, 1)), lift = halfway(step(mode, .5f, 0, 50, 1.5));
+            double[] cruise = step(mode, .15f, .15f, 110, 12);
+            double early = 0, late = 0;
+            for (int i = 0; i < 40; i++) {
+                early += cruise[1 + i];
+                late += cruise[cruise.length - 1 - i];
+            }
+            System.out.printf("mode %d: press half in %d ms, lift half in %d ms, motorway settles to %.2f, bright %.4f%n",
+                    mode, press, lift, late / early, brightness(mode));
+            assert press <= (mode == 2 ? 140 : 100) && lift <= 350 && late < early * .75;
+        }
+        assert brightness(4) > brightness(3) * 1.5 && brightness(3) > brightness(2);
+        // Coasting in gear with a slightly pressed pedal: the car regenerates, so the engine must not pull.
+        assert level(3, 4, .15f, -.2f, 60) < level(3, 4, .15f, .15f, 60) * .8;
+        // Gear unreadable but driving.
+        assert level(3, -2, .5f, .5f, 50) > 0;
     }
 
     private static void preview(String path) throws Exception {
@@ -90,6 +157,18 @@ public final class CabinCheck {
         }
         for (int gear : new int[]{1, 2, 3}) assert level(3, gear, .6f, .5f, 10) == 0;
         assert level(3, 4, 0, 0, 0) == 0;
+        for (int power = 0; power < 3; power++) {
+            assert CustomPower.profile(power + 2, "SWI69-1") == power && CustomPower.profile(power + 1, "SWI68-1") == power;
+            EngineConfig.setCustomPower(power);
+            double custom = level(7, 4, .7f, .7f, 50);
+            assert EngineConfig.snapshot().profileIndex == power && EngineConfig.soundMode(7) == power + 2;
+            double same = level(power + 2, 4, .7f, .7f, 50);
+            System.out.printf("Custom with power %d: %.1f, own mode: %.1f%n", power, custom, same);
+            assert Math.abs(custom / same - 1) < .08;
+        }
+        EngineConfig.setCustomPower(CustomPower.profile(0, "SWI69-1"));
+        assert EngineConfig.soundMode(7) == 4 : "An unreadable value keeps the last setting";
+        response();
         if (args.length > 0) preview(args[0]);
         EngineConfig.setCabinMix(false);
         EngineConfig.setCarVolume(.35f);

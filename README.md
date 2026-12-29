@@ -92,9 +92,30 @@ and independent of the automatic playback settings.
 ![Sound and startup page with engine, turbo and blow-off volumes and five switches](docs/screenshots/startup.png)
 
 Enable **Sound & startup > Other apps can control sound** to let compatible dashboard
-apps control sound and receive playback state. This is off by default and
+apps control sound and receive playback state. In this fork it is on for new installs, so the
+MG4Dash engine sound button works at once; an existing install keeps its setting. It
 requires client support. See the [integration guide](INTEGRATION.md) for
 the permission, commands, Kotlin example and profile behaviour.
+
+## Cabin mix (this fork)
+
+The aim is a well insulated car with a 2.0 turbo petrol engine: you hear it work when you
+press the pedal, it calms down when you lift, and it stays out of the way on a long drive.
+New installs start with Turbo 4 in all three drive modes and the cabin mix on. An existing install
+keeps its settings; turn it on with **Drive profiles > Cabin mix**.
+
+- The pedal opens both the level and the tone. While the sound plays in gear the pedal is read
+  every 20 ms instead of 50 ms, and the smoothing behind it is shorter.
+- Drivetrain power replaces the pedal under cruise control, and removes load while the car
+  regenerates with the pedal slightly pressed.
+- After a few seconds of steady light load the engine recedes to about half its level.
+- Eco is the most muffled and slowest to kick down. Sports opens up more above 1 kHz,
+  reacts faster and downshifts sooner.
+- The car's Custom mode sounds like the Power setting chosen inside it: Eco, Normal or Sport.
+- It is silent in P, R and N, and at a standstill until you press the pedal.
+
+Run `tools/CabinCheck.java` on a desktop with `-ea` to check this behaviour and write a WAV preview.
+The in-car level and the total delay have not been measured yet.
 
 ## Audio and controls
 
