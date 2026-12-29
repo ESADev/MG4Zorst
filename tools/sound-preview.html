@@ -6,7 +6,8 @@ main{max-width:1080px;margin:auto;padding:28px 24px;display:grid;grid-template-c
 h1{font-size:24px;margin:0}header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:16px}
 button{font:inherit;color:inherit;background:#222831;border:0;border-radius:10px;padding:12px 18px;cursor:pointer}
 button:hover{background:#2d3540}button:focus-visible,input:focus-visible{outline:2px solid #64b5ff;outline-offset:2px}
-button[aria-pressed=true]{background:#64b5ff;color:#07121c}#on{font-weight:600;padding:14px 28px}#on[aria-pressed=true]{background:#45d5a6}
+button[aria-pressed=true]{background:#64b5ff;color:#07121c}#engines{flex-wrap:nowrap;align-items:start}#engines>span{flex:none;padding-top:9px}#engines div{display:flex;flex-wrap:wrap;gap:8px}#engines button{padding:9px 13px}
+#on{font-weight:600;padding:14px 28px}#on[aria-pressed=true]{background:#45d5a6}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 20px}.row>span{width:92px;color:#a9b3be}
 .dash{display:grid;grid-template-columns:repeat(3,1fr);margin:0 0 24px;border-block:1px solid #2a313a;padding:18px 0}
 .dash b{display:block;font-size:52px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}.dash span{color:#a9b3be}
@@ -23,6 +24,7 @@ input[type=range]{width:220px;accent-color:#64b5ff}aside button{width:100%;margi
 <canvas id="graph" width="1500" height="300"></canvas><p style="margin:0 0 22px"><small>Son 12 saniye: <span style="color:#45d5a6">gaz</span>, <span style="color:#64b5ff">motor sesi</span></small></p>
 <div class="row" id="modes"><span>Mod</span><button data-m="2">Eco</button><button data-m="3">Normal</button><button data-m="4">Sport</button><button data-m="7">Custom</button></div>
 <div class="row" id="powers" hidden><span>Güç ayarı</span><button data-p="0">Eco</button><button data-p="1">Normal</button><button data-p="2">Sport</button></div>
+<div class="row" id="engines"><span>Motor</span><div></div></div>
 <div class="row" id="tests"><span>Hazır sürüş</span><button data-t="city">Şehir içi</button><button data-t="kick">60'ta gaza bas</button><button data-t="road">Uzun yol, 120</button></div>
 <div class="row"><span>Genel ses</span><input id="gen" type="range" min="0" max="100" value="50" aria-label="Genel ses"><output id="gent"></output><small>Bütün modları birlikte değiştirir</small></div>
 <div class="row"><span id="voln">Mod sesi</span><input id="vol" type="range" min="0" max="60" aria-label="Seçili modun ses düzeyi"><output id="volt"></output><small>Yalnızca bu modu değiştirir</small></div>
@@ -33,7 +35,7 @@ input[type=range]{width:220px;accent-color:#64b5ff}aside button{width:100%;margi
 <button id="brake">Fren (↓)</button><button id="acc" aria-pressed="false">Hız sabitleyici</button></aside></main>
 <script>
 const $=i=>document.getElementById(i),R=44100,N=1024;
-let ctx,out,roadGain,roadTone,next=0,on=false,mode=3,custom=1,cabin=1,volume=null,general=50,reset=true,shown=-1;
+let ctx,out,roadGain,roadTone,next=0,on=false,mode=3,custom=1,cabin=1,volume=null,general=50,engine=null,motor=-1,reset=true,shown=-1;
 let v=0,hold=0,pedal=0,keyUp=false,brake=false,acc=0,power=0,test=null,tt=0,hist=[],level=0,gaps=0;
 const tests={city:t=>t<4?.32:t<9?.14:t<12?0:t<15?.4:t<22?.15:t<27?0:null,
  kick:t=>t<3?.15:t<8?.95:t<12?.12:t<15?0:null, road:t=>t<30?'acc':null};
@@ -51,15 +53,15 @@ async function pump(){
   while(on){
     if(next-ctx.currentTime>.08){await new Promise(r=>setTimeout(r,5));continue}
     step(N/R);
-    const q=`/pcm?pedal=${pedal.toFixed(3)}&speed=${v.toFixed(2)}&power=${power.toFixed(3)}&mode=${mode}&custom=${custom}&cabin=${cabin}`+(volume!==null?'&volume='+volume:'')+'&general='+general+(reset?'&reset=1':'');
-    let r;try{r=await fetch(q);if(!r.ok)throw 0}catch(e){toggle();$('on').textContent='Sunucu kapalı';return}
-    volume=null;reset=false;
+    const q=`/pcm?pedal=${pedal.toFixed(3)}&speed=${v.toFixed(2)}&power=${power.toFixed(3)}&mode=${mode}&custom=${custom}&cabin=${cabin}`+(volume!==null?'&volume='+volume:'')+'&general='+general+(engine!==null?'&engine='+engine:'')+(reset?'&reset=1':'');
+    volume=engine=null;reset=false;let r;try{r=await fetch(q);if(!r.ok)throw 0}catch(e){toggle();$('on').textContent='Sunucu kapalı';return}
     const s=r.headers.get('X-State').split(','),d=new Int16Array(await r.arrayBuffer()),b=ctx.createBuffer(2,N,R),a=b.getChannelData(0),c=b.getChannelData(1);let e=0;
     for(let i=0;i<N;i++){a[i]=d[2*i]/32768;c[i]=d[2*i+1]/32768;e+=a[i]*a[i]}
     if(next<ctx.currentTime+.01){if(next)gaps++;next=ctx.currentTime+.04}
     const n=ctx.createBufferSource();n.buffer=b;n.connect(out);n.start(next);next+=N/R;
     level=Math.sqrt(e/N);hist.push([pedal,level]);if(hist.length>517)hist.shift();
     roadGain.gain.setTargetAtTime($('road').value/100*.16*Math.pow(v/120,1.4),ctx.currentTime,.1);roadTone.frequency.setTargetAtTime(180+v*4,ctx.currentTime,.1);
+    if(engine===null&&+s[5]!==motor){motor=+s[5];marks()}
     $('rpm').textContent=Math.round(s[0]/10)*10;$('gear').textContent=s[1];
     if(s[2]!==shown||document.activeElement!==$('vol')){shown=s[2];$('vol').value=s[3]}$('volt').textContent='%'+$('vol').value;$('voln').textContent=['Eco','Normal','Sport'][s[2]]+' sesi';
   }
@@ -69,13 +71,15 @@ function toggle(){on=!on;$('on').setAttribute('aria-pressed',on);$('on').textCon
   if(!ctx){ctx=new AudioContext({sampleRate:R,latencyHint:'interactive'});out=ctx.createGain();out.connect(ctx.destination);
     const nb=ctx.createBuffer(1,R*4,R),x=nb.getChannelData(0);let p=0;for(let i=0;i<x.length;i++){p=.97*p+.03*(Math.random()*2-1);x[i]=p*7}
     const src=ctx.createBufferSource();src.buffer=nb;src.loop=true;roadTone=ctx.createBiquadFilter();roadTone.type='lowpass';roadGain=ctx.createGain();roadGain.gain.value=0;src.connect(roadTone).connect(roadGain).connect(ctx.destination);src.start()}
-  ctx.resume();out.gain.setTargetAtTime(1,ctx.currentTime,.02);next=0;reset=true;pump()}
+  ctx.resume();out.gain.setTargetAtTime(1,ctx.currentTime,.02);next=0;reset=true;if(motor>=0)engine=motor;pump()}
 function stopTest(){test=null;hold=0;acc=0;marks()}
 function marks(){document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==mode));document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==custom));
-  document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===test));document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==cabin));$('powers').hidden=mode!=7}
+  document.querySelectorAll('[data-t]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===test));document.querySelectorAll('[data-e]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.e==motor));document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c==cabin));$('powers').hidden=mode!=7}
 $('on').onclick=toggle;
 $('modes').onclick=e=>{if(e.target.dataset.m){mode=+e.target.dataset.m;marks()}};
 $('powers').onclick=e=>{if(e.target.dataset.p){custom=+e.target.dataset.p;marks()}};
+fetch('/engines').then(r=>r.text()).then(t=>{t.split('\n').forEach((n,i)=>{const b=document.createElement('button');b.dataset.e=i;b.textContent=n;$('engines').lastElementChild.append(b);if(motor<0&&n.startsWith('Turbo 4'))motor=i});marks()});
+$('engines').onclick=e=>{if(e.target.dataset.e){motor=engine=+e.target.dataset.e;marks()}};
 $('tests').onclick=e=>{const t=e.target.dataset.t;if(!t)return;if(test===t)return stopTest();stopTest();test=t;tt=0;v={city:0,kick:60,road:118}[t];marks();if(!on)toggle()};
 $('vol').oninput=()=>volume=+$('vol').value;
 $('cabins').onclick=e=>{if(e.target.dataset.c){cabin=+e.target.dataset.c;marks()}};

@@ -39,6 +39,15 @@ public final class SoundPreview {
         if (q.containsKey("reset")) engine = new ZorstSynthEngine(44100);
         EngineConfig.setCustomPower((int) number(q, "custom"));
         EngineConfig.setCabinMix(!"0".equals(q.get("cabin")));
+        if (q.containsKey("engine")) {
+            // The app keeps one engine per drive mode. Here one choice covers all, to compare engines.
+            int id = Math.max(0, Math.min(EngineConfig.ENGINE_COUNT - 1, (int) number(q, "engine")));
+            for (int i = 0; i < 3; i++) {
+                EngineConfig.DriveProfile p = EngineConfig.profile(i);
+                p.engine = id;
+                EngineConfig.setProfile(i, p);
+            }
+        }
         float power = number(q, "power");
         SignalState.setSignal(number(q, "pedal"), Math.max(0, -power), number(q, "speed"), true, 4,
                 (int) number(q, "mode"), power);
@@ -54,7 +63,7 @@ public final class SoundPreview {
             body[i * 2 + 1] = (byte) (block[i] >> 8);
         }
         x.getResponseHeaders().set("X-State", Math.round(SignalState.getAudioRpm()) + "," + SignalState.getAudioGear()
-                + "," + s.profileIndex + "," + Math.round(s.carVolume * 20) + "," + s.generalVolume);
+                + "," + s.profileIndex + "," + Math.round(s.carVolume * 20) + "," + s.generalVolume + "," + s.engineLayout);
         send(x, "application/octet-stream", body);
     }
 
@@ -67,6 +76,12 @@ public final class SoundPreview {
                                 : method.getName().equals("contains") ? (Object) false : a[1]));
         HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 8765), 0);
         server.createContext("/", x -> send(x, "text/html; charset=utf-8", Files.readAllBytes(page)));
+        server.createContext("/engines", x -> {
+            StringBuilder names = new StringBuilder();
+            for (int i = 0; i < EngineConfig.ENGINE_COUNT; i++)
+                names.append(i == 0 ? "" : "\n").append(EngineConfig.engineName(i));
+            send(x, "text/plain; charset=utf-8", names.toString().getBytes("UTF-8"));
+        });
         server.createContext("/pcm", x -> {
             try { pcm(x); }
             catch (RuntimeException bad) { x.sendResponseHeaders(400, -1); x.close(); }
