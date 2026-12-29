@@ -114,6 +114,7 @@ keeps its settings; turn it on with **Drive profiles > Cabin mix**.
 - The car's Custom mode sounds like the Power setting chosen inside it: Eco, Normal or Sport.
 - It is silent in P, R and N, and at a standstill until you press the pedal.
 
+Run `tools/sound_preview.ps1` and open http://localhost:8765 to drive the real renderer with a pedal in the browser.
 Run `tools/CabinCheck.java` on a desktop with `-ea` to check this behaviour and write a WAV preview.
 The in-car level and the total delay have not been measured yet.
 

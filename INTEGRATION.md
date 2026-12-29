@@ -8,7 +8,7 @@ button to MG4Dash. No activity launch or service binding is needed.
 ## Setup
 
 1. Install MG4Zorst, open it once, then enable **Sound & startup > Other apps can control sound**.
-   On a new install of this fork (0.2.30 or later) it is already on. An existing install keeps
+   On a new install of this fork (0.2.31 or later) it is already on. An existing install keeps
    its setting, which was off by default. It is independent of Drive Profiles, and a remote app
    cannot enable it.
 2. Declare this permission in the client manifest, outside the application:

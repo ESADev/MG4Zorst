@@ -2,6 +2,8 @@ package com.mg4.zorst.telemetry;
 
 import android.content.SharedPreferences;
 import com.mg4.zorst.audio.ZorstSynthEngine;
+import com.mg4.zorst.audio.engine.EnginePowertrain;
+import com.mg4.zorst.audio.engine.EngineRenderer;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -91,6 +93,32 @@ public final class CabinCheck {
         return high / all;
     }
 
+    /** A full-throttle run must shift up through the box and never hang on the rev limiter. */
+    private static void fullThrottle() {
+        for (int profile = 0; profile < 3; profile++) for (double pedal : new double[]{.7, .86, 1}) {
+            EnginePowertrain box = new EnginePowertrain();
+            box.setGearCount(6);
+            box.setCabin(profile);
+            EngineRenderer.State state = new EngineRenderer.State();
+            double speed = 0;
+            int shifts = 0, last = 1, limited = 0;
+            for (long ms = 0; speed < 158; ms += 8) {
+                speed += Math.min(3.8, 88 / Math.max(1, speed / 3.6)) * 3.6 * pedal * .008;
+                box.tick(.008, 1_000_000_000L + ms * 1_000_000, speed, pedal, true, false,
+                        profile == 0 ? 3 : profile == 1 ? 0 : 1, 7000);
+                box.copyTo(state);
+                if (state.limiter) limited++;
+                if (box.gear() != last) {
+                    assert box.gear() > last : "hunting in profile " + profile + " at pedal " + pedal;
+                    last = box.gear();
+                    shifts++;
+                }
+            }
+            System.out.printf("profile %d pedal %.2f: %d upshifts, limiter %d ms%n", profile, pedal, shifts, limited * 8);
+            assert limited == 0 && shifts >= 2;
+        }
+    }
+
     private static void response() {
         for (int mode : new int[]{2, 3, 4}) {
             int press = halfway(step(mode, .1f, .7f, 50, 1)), lift = halfway(step(mode, .5f, 0, 50, 1.5));
@@ -168,6 +196,7 @@ public final class CabinCheck {
         }
         EngineConfig.setCustomPower(CustomPower.profile(0, "SWI69-1"));
         assert EngineConfig.soundMode(7) == 4 : "An unreadable value keeps the last setting";
+        fullThrottle();
         response();
         if (args.length > 0) preview(args[0]);
         EngineConfig.setCabinMix(false);

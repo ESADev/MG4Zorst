@@ -388,8 +388,12 @@ final class LiveEngine implements SoundSource {
                 d3 = (d6 * 2300.0d) + 1150.0d;
                 break;
         }
+        // First gear slips above its coupled speed, so leave room below the limiter.
+        if (cabin >= 0) d4 = Math.min(d4, 6100);
         if (this.gear < ratios.length && d2 > d4) {
-            if (ratios[this.gear] * d * FINAL_DRIVE > d3 + 250.0d) {
+            // Wide gear steps can land below the downshift point. The cabin mix still shifts
+            // there, because hanging on the rev limiter is never what a road car does.
+            if (cabin >= 0 && d2 > 6000 || ratios[this.gear] * d * FINAL_DRIVE > d3 + 250.0d) {
                 beginShift(this.gear + 1);
             }
         } else if (this.gear > 1) {
