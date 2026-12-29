@@ -11,6 +11,7 @@ import com.mg4.zorst.telemetry.LaunchControl;
 /** MG4 telemetry/gearbox adapter; the engine package owns all engine and boost audio. */
 public final class ZorstSynthEngine {
     private final EnginePowertrain powertrain = new EnginePowertrain();
+    private final CabinMix cabin = new CabinMix();
     private final EngineRenderer renderer = new EngineRenderer(this::prepare);
     private int debugBlocks;
     private volatile boolean physicsRunning;
@@ -37,6 +38,9 @@ public final class ZorstSynthEngine {
     public int render(short[] output, int frames) {
         int written = renderer.render(output, frames);
         if (sequence != null) sequence.mix(output, frames);
+        DriveSignal signal = SignalState.getSignal();
+        cabin.apply(output, written, audible != null && audible.cabinMix ? audible.profileIndex : -1,
+                signal, signal.sampleMs == 0 ? 0 : android.os.SystemClock.elapsedRealtime());
         // Gate the complete stereo mix, including starter samples, without stopping the session.
         int target = audible != null && audible.silentProfile ? 0 : MUTE_FRAMES;
         if (profileGain < 0) profileGain = target;

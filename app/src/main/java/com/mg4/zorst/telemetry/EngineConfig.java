@@ -231,6 +231,7 @@ public final class EngineConfig {
     static { java.util.Arrays.fill(overrun, -1); } // -1 inherits, 0 explicitly disables.
     private static final DriveProfile[] profiles = {new DriveProfile(0), new DriveProfile(1), new DriveProfile(2)};
     private static boolean profilesEnabled;
+    private static boolean cabinMix;
     private static int carProfile = -1, previewProfile = 1;
 
     public static final class DriveProfile {
@@ -245,6 +246,16 @@ public final class EngineConfig {
             overrunStyle = shift = i;
             dashboard = (i+2)%3;
             volume = 175 + 25*i;
+        }
+
+        // The same six-speed Turbo 4 in every mode. One UI volume point is five internal units.
+        private void cabinDefaults(int i) {
+            engine = ENGINE_TURBO_4;
+            inductionMode = TURBO;
+            blowoffStyle = overrunStyle = 0;
+            gears = 6;
+            shift = i == 0 ? SHIFT_STYLE_ECO : i == 1 ? SHIFT_STYLE_NORMAL : SHIFT_STYLE_SPORTS;
+            volume = 5 * (i == 0 ? 12 : i == 1 ? 16 : 22);
         }
 
         private DriveProfile(DriveProfile p) {
@@ -313,6 +324,10 @@ public final class EngineConfig {
         synchronized (LOCK) { profilesEnabled=enabled; }
     }
 
+    public static void setCabinMix(boolean enabled) {
+        synchronized (LOCK) { cabinMix = enabled; }
+    }
+
     public static void previewProfile(int index) {
         synchronized (LOCK) { previewProfile=clampPercent(index,0,2); }
     }
@@ -375,15 +390,20 @@ public final class EngineConfig {
     private EngineConfig() {}
 
     public static void load(Context context) {
-        SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        loadPreferences(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE));
+    }
+
+    static void loadPreferences(SharedPreferences p) {
         // Wait for the file here, not while holding the lock the audio thread needs.
-        p.contains("overrun_default");
+        boolean fresh = p.getAll().isEmpty();
         synchronized (LOCK) {
             boolean legacyOverrun = !p.contains("overrun_default");
             globalOverrun = clampPercent(p.getInt("overrun_default", 0), 0, 3);
-            profilesEnabled = p.getBoolean("drive_profiles", false);
+            profilesEnabled = p.getBoolean("drive_profiles", fresh);
+            cabinMix = p.getBoolean("cabin_mix", fresh);
             for (int i=0; i<profiles.length; i++) {
                 profiles[i] = new DriveProfile(i);
+                if (fresh) profiles[i].cabinDefaults(i);
                 profiles[i].load(p, "profile_"+i+"_");
             }
             resetEngineDefaults();
@@ -455,7 +475,11 @@ public final class EngineConfig {
             }
             for (InductionSettings settings : induction) settings.load(p);
             for (InductionSettings settings : induction) settings.lockTurbo();
-            launchAudio = p.getBoolean("launch_audio", p.getBoolean("launch_audio_test", true));
+            if (fresh) {
+                induction[ENGINE_TURBO_4].bovVolume = 0;
+                induction[ENGINE_TURBO_4].turboVolume = 16;
+            }
+            launchAudio = p.getBoolean("launch_audio", p.getBoolean("launch_audio_test", !fresh));
             sLoggingEnabled = p.getBoolean("logging_enabled", false);
             sVerboseLogging = p.getBoolean("verbose_logging", false);
             int[] gearModes = {4, 5, 6};
@@ -469,10 +493,14 @@ public final class EngineConfig {
     }
 
     public static void save(Context context) {
-        SharedPreferences.Editor e = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit();
+        savePreferences(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit());
+    }
+
+    static void savePreferences(SharedPreferences.Editor e) {
         synchronized (LOCK) {
             e.putInt("overrun_default", globalOverrun);
             e.putBoolean("drive_profiles",profilesEnabled);
+            e.putBoolean("cabin_mix", cabinMix);
             for(int i=0;i<profiles.length;i++) profiles[i].save(e,"profile_"+i+"_");
             e.putInt("engine_layout", sEngineLayout);
             e.putInt("synth_engine_layout", sEngineLayout);
@@ -780,6 +808,7 @@ public final class EngineConfig {
         public final int gearWhine, shiftAggression, revMatching;
         public final int profileIndex, dashboardStyle, overrunStyle, defaultOverrun, engineOverrun;
         public final boolean hasCarMode;
+        public final boolean cabinMix;
         public final boolean followDriveMode;
         public final int engineLayout;
         public final int cylinders;
@@ -827,6 +856,7 @@ public final class EngineConfig {
             this.engineLayout = engineLayout;
             DriveProfile p = selected();
             silentProfile = p != null && p.silent;
+            cabinMix = p != null && EngineConfig.cabinMix;
             stopInPark = sStopInPark;
             profileIndex = profileIndex();
             hasCarMode = carProfile >= 0;
